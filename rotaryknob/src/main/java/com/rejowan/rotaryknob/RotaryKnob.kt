@@ -12,11 +12,16 @@ import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.os.Build
+import android.os.Bundle
 import android.util.AttributeSet
 import android.util.DisplayMetrics
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.SeekBar
 import androidx.core.content.res.ResourcesCompat
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -348,8 +353,11 @@ class RotaryKnob @JvmOverloads constructor(
         }
     var currentProgress = 0
         set(value) {
+            val changed = field != value
             field = value
             invalidate()
+            // Lets a screen reader that is on the knob announce the new value.
+            if (changed) sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_SELECTED)
         }
 
     var progressChangeListener: OnProgressChangeListener? = null
@@ -387,6 +395,8 @@ class RotaryKnob @JvmOverloads constructor(
     private var gestureDetector: GestureDetector? = null
 
     init {
+
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
 
         gestureDetector =
             GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
@@ -690,6 +700,55 @@ class RotaryKnob @JvmOverloads constructor(
         }
 
 
+    }
+
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        // Announced and adjusted like a slider.
+        info.className = SeekBar::class.java.name
+        info.isEnabled = isEnabled && knobEnable
+        @Suppress("DEPRECATION")
+        info.rangeInfo = AccessibilityNodeInfo.RangeInfo.obtain(
+            AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_INT,
+            min.toFloat(), max.toFloat(), currentProgress.toFloat()
+        )
+        val value = spokenValue(currentProgress, suffixText, showSuffixText)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) info.stateDescription = value
+        // A description set by the app wins over the label.
+        if (contentDescription == null) {
+            val label = labelText.takeIf { showLabel && it.isNotBlank() }
+            info.contentDescription = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                label
+            } else {
+                listOfNotNull(label, value).joinToString(", ")
+            }
+        }
+        if (isEnabled && knobEnable) {
+            info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS)
+            if (currentProgress < max) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
+            if (currentProgress > min) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD)
+        }
+    }
+
+    override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
+        if (isEnabled && knobEnable) {
+            val target = when (action) {
+                AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> steppedValue(currentProgress, 1, min, max)
+                AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> steppedValue(currentProgress, -1, min, max)
+                AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id -> {
+                    val asked = arguments?.getFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, Float.NaN)
+                    if (asked == null || asked.isNaN()) return false
+                    steppedValue(asked.roundToInt(), 0, min, max)
+                }
+                else -> null
+            }
+            if (target != null) {
+                if (target == currentProgress) return false
+                currentProgress = target
+                return true
+            }
+        }
+        return super.performAccessibilityAction(action, arguments)
     }
 
     override fun onDraw(canvas: Canvas) {

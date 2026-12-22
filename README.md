@@ -226,6 +226,11 @@ rotaryKnob.sweepAngle = 360f
 
 On a full circle, dragging past either end holds the value there instead of wrapping to the other one.
 
+### Accessibility
+
+A screen reader announces the knob like a slider, with its label, value and range, and can change
+the value without dragging. A `contentDescription` you set replaces the label.
+
 ## Attribute
 
 Full list of attributes available
