@@ -208,6 +208,24 @@ If knob_image is used, no circles are drawn, so their attributes are ignored.
 ```
 
 
+### Full circle
+
+The knob turns through 270 degrees by default, with a gap at the bottom. Set the sweep angle to
+change that, up to a full circle.
+
+```xml
+<com.rejowan.rotaryknob.RotaryKnob
+    android:layout_width="200dp"
+    android:layout_height="200dp"
+    app:sweep_angle="360" />
+```
+
+```kotlin
+rotaryKnob.sweepAngle = 360f
+```
+
+On a full circle, dragging past either end holds the value there instead of wrapping to the other one.
+
 ## Attribute
 
 Full list of attributes available
@@ -269,6 +287,7 @@ Full list of attributes available
 | `current_progress`               | integer   | Current progress value                                             | `current_progress="50"`                    |
 | `knob_image`                     | reference | A @drawable reference to an image                                  | `@drawable/fenderblackface`                |
 | `knob_image_rotation`            | boolean   | Should the image be rotated?                                       | `knob_image_rotation="true"`               |
+| `sweep_angle`                    | float     | Degrees the knob turns, up to 360 (default 270)                    | `sweep_angle="360"`                        |
 
 
 ## Notes

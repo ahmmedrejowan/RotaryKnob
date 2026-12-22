@@ -366,9 +366,20 @@ class RotaryKnob @JvmOverloads constructor(
     private var midX = 0f
     private var midY = 0f
 
-    private var startOffset = 45f
-    private var endOffset = 45f
-    private var sweepAngle = 360f - startOffset - endOffset
+    /**
+     * Degrees the knob turns through, from 1 to 360. The arc stays centred on the top,
+     * so anything under 360 leaves a gap at the bottom.
+     */
+    var sweepAngle = 270f
+        set(value) {
+            field = value.coerceIn(1f, 360f)
+            invalidate()
+        }
+
+    // The angle between the bottom of the knob and either end of the arc.
+    private val gapOffset get() = (360f - sweepAngle) / 2
+
+    private val seamDrag = SeamDrag()
 
     private var normalDotSize = 0f
     private var largerDotSize = 0f
@@ -597,6 +608,8 @@ class RotaryKnob @JvmOverloads constructor(
             // Get knob image resource, if any
             knobImageID = typedArray.getResourceId(R.styleable.RotaryKnob_knob_image, 0)
             isKnobRotate = typedArray.getBoolean(R.styleable.RotaryKnob_knob_image_rotation, isKnobRotate)
+            sweepAngle = typedArray.getFloat(R.styleable.RotaryKnob_sweep_angle, sweepAngle)
+
             // value
             min = typedArray.getInt(R.styleable.RotaryKnob_min, min)
             max = typedArray.getInt(R.styleable.RotaryKnob_max, max)
@@ -732,9 +745,9 @@ class RotaryKnob @JvmOverloads constructor(
         }
 
         for (i in min until max) {
-            val progress = (i - min).toFloat() / (max - 1 - min)
+            val progress = arcFraction(i - min, min, max, sweepAngle)
 
-            val angle = 360f - (endOffset + progress * sweepAngle)
+            val angle = 360f - (gapOffset + progress * sweepAngle)
 
             val x = midX + (progressRadius * sin(Math.toRadians(angle.toDouble()))).toFloat()
             val y = midY + (progressRadius * cos(Math.toRadians(angle.toDouble()))).toFloat()
@@ -838,9 +851,9 @@ class RotaryKnob @JvmOverloads constructor(
 
 
         for (i in min..<currentProgress) {
-            val progress = (i - min).toFloat() / (max - 1 - min)
+            val progress = arcFraction(i - min, min, max, sweepAngle)
 
-            val angle = 360f - (endOffset + progress * sweepAngle)
+            val angle = 360f - (gapOffset + progress * sweepAngle)
 
             val x = midX + (progressRadius * sin(Math.toRadians(angle.toDouble()))).toFloat()
             val y = midY + (progressRadius * cos(Math.toRadians(angle.toDouble()))).toFloat()
@@ -926,8 +939,8 @@ class RotaryKnob @JvmOverloads constructor(
 
         setupCirclePaint()
 
-        val progress1 = (currentProgress - min - 1).toFloat() / (max - 1 - min)
-        val angle = (endOffset + progress1 * sweepAngle)
+        val progress1 = arcFraction(currentProgress - min - 1, min, max, sweepAngle)
+        val angle = (gapOffset + progress1 * sweepAngle)
 
         knobImage.let {
             if (isKnobRotate) {
@@ -963,8 +976,8 @@ class RotaryKnob @JvmOverloads constructor(
     private fun drawIndicator(canvas: Canvas) {
         canvas.save()
         setupDrawIndicator()
-        val progress1 = (currentProgress - min - 1).toFloat() / (max - 1 - min)
-        val angle = 360f - (endOffset + progress1 * sweepAngle)
+        val progress1 = arcFraction(currentProgress - min - 1, min, max, sweepAngle)
+        val angle = 360f - (gapOffset + progress1 * sweepAngle)
         if (indicatorStyle == SizeStyle.CIRCLE) {
             val x =
                 midX + (mainCircleRadius * 2 / 3 * sin(Math.toRadians(angle.toDouble()))).toFloat()
@@ -1248,7 +1261,7 @@ class RotaryKnob @JvmOverloads constructor(
 
                 currentAngle -= 90
 
-                currentAngle -= startOffset
+                currentAngle -= gapOffset
 
                 if (currentAngle < 0) {
                     currentAngle += 360
@@ -1263,6 +1276,7 @@ class RotaryKnob @JvmOverloads constructor(
                 temp += min + 1
 
                 return if (temp in min..<max + 1) {
+                    seamDrag.start(temp)
                     currentProgress = temp
                     invalidate()
                     true
@@ -1297,7 +1311,7 @@ class RotaryKnob @JvmOverloads constructor(
 
                 currentAngle -= 90
 
-                currentAngle -= startOffset
+                currentAngle -= gapOffset
 
                 if (currentAngle < 0) {
                     currentAngle += 360
@@ -1311,7 +1325,8 @@ class RotaryKnob @JvmOverloads constructor(
                 temp += min + 1
 
                 return if (temp in min..<max + 1) {
-                    currentProgress = temp
+                    // Only a full circle lets one end be dragged straight into the other.
+                    currentProgress = if (sweepAngle >= 360f) seamDrag.move(temp, min, max) else temp
                     invalidate()
                     true
                 } else {
@@ -1323,11 +1338,14 @@ class RotaryKnob @JvmOverloads constructor(
         } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) {
 
             startingRadius = 0f
+            seamDrag.end()
 
             return true
 
         }
 
+
+        if (action == MotionEvent.ACTION_CANCEL) seamDrag.end()
 
         return super.onTouchEvent(event)
 
@@ -1348,3 +1366,10 @@ class RotaryKnob @JvmOverloads constructor(
     }
 
 }
+
+/**
+ * Position of a step along the arc, from 0 to 1. A full circle needs one more gap than a
+ * partial arc, or the last step would be drawn on top of the first.
+ */
+internal fun arcFraction(step: Int, min: Int, max: Int, sweepAngle: Float): Float =
+    step.toFloat() / if (sweepAngle >= 360f) max - min else max - 1 - min
