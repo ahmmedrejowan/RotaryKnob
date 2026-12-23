@@ -1326,15 +1326,9 @@ class RotaryKnob @JvmOverloads constructor(
                     currentAngle += 360
                 }
 
-                val reVerseAngle = 360 - currentAngle
+                val temp = valueAtAngle(currentAngle, sweepAngle, min, max)
 
-                val temp1 = (reVerseAngle - 360) / sweepAngle
-
-                var temp = -(temp1 * (max - min)).toInt()
-
-                temp += min + 1
-
-                return if (temp in min..<max + 1) {
+                return if (temp != null) {
                     seamDrag.start(temp)
                     currentProgress = temp
                     invalidate()
@@ -1376,14 +1370,9 @@ class RotaryKnob @JvmOverloads constructor(
                     currentAngle += 360
                 }
 
-                val reVerseAngle = 360 - currentAngle
+                val temp = valueAtAngle(currentAngle, sweepAngle, min, max)
 
-                val temp1 = (reVerseAngle - 360) / sweepAngle
-
-                var temp = -(temp1 * (max - min)).toInt()
-                temp += min + 1
-
-                return if (temp in min..<max + 1) {
+                return if (temp != null) {
                     // Only a full circle lets one end be dragged straight into the other.
                     currentProgress = if (sweepAngle >= 360f) seamDrag.move(temp, min, max) else temp
                     invalidate()
@@ -1432,3 +1421,12 @@ class RotaryKnob @JvmOverloads constructor(
  */
 internal fun arcFraction(step: Int, min: Int, max: Int, sweepAngle: Float): Float =
     step.toFloat() / if (sweepAngle >= 360f) max - min else max - 1 - min
+
+/**
+ * The value under a finger that is [angle] degrees clockwise from the start of the arc,
+ * or null in the gap after its end.
+ */
+internal fun valueAtAngle(angle: Float, sweepAngle: Float, min: Int, max: Int): Int? {
+    val value = (angle / sweepAngle * (max - min)).toInt() + min + 1
+    return value.takeIf { it in min..max }
+}
