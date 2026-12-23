@@ -225,6 +225,7 @@ rotaryKnob.sweepAngle = 360f
 ```
 
 On a full circle, dragging past either end holds the value there instead of wrapping to the other one.
+The minimum and the maximum sit at the same spot, so the knob looks the same at both.
 
 ### Accessibility
 
